@@ -24,6 +24,8 @@ import os
 
 from yt_dlp import YoutubeDL
 
+from FallenMusic.Helpers.cookies import cookie_opts
+
 ydl_opts = {
     "format": "bestaudio/best",
     "outtmpl": "downloads/%(id)s.%(ext)s",
@@ -39,6 +41,7 @@ ydl_opts = {
             "preferredquality": "320",
         }
     ],
+    **cookie_opts(),
 }
 ydl = YoutubeDL(ydl_opts)
 

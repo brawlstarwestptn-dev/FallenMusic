@@ -24,6 +24,8 @@ import os
 
 import requests
 import yt_dlp
+
+from FallenMusic.Helpers.cookies import cookie_opts
 from pyrogram import filters
 from pyrogram.enums import ChatType
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
@@ -41,7 +43,7 @@ async def song(_, message: Message):
     m = await message.reply_text("🔎")
 
     query = "".join(" " + str(i) for i in message.command[1:])
-    ydl_opts = {"format": "bestaudio[ext=m4a]"}
+    ydl_opts = {"format": "bestaudio[ext=m4a]", **cookie_opts()}
     try:
         results = YoutubeSearch(query, max_results=5).to_dict()
         link = f"https://youtube.com{results[0]['url_suffix']}"
