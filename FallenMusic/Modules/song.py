@@ -23,13 +23,11 @@
 import os
 
 import requests
-import yt_dlp
-
-from FallenMusic.Helpers.cookies import cookie_opts
 from pyrogram import filters
 from pyrogram.enums import ChatType
 from pyrogram.types import InlineKeyboardButton, InlineKeyboardMarkup, Message
-from youtube_search import YoutubeSearch
+
+from FallenMusic.Helpers.downloaders import audio_dl, search_tracks
 
 from FallenMusic import BOT_MENTION, BOT_USERNAME, LOGGER, app
 
@@ -43,16 +41,26 @@ async def song(_, message: Message):
     m = await message.reply_text("🔎")
 
     query = "".join(" " + str(i) for i in message.command[1:])
-    ydl_opts = {"format": "bestaudio[ext=m4a]", **cookie_opts()}
+    if not query.strip():
+        return await m.edit_text("» ɢɪᴠᴇ ᴍᴇ ᴀ sᴏɴɢ ɴᴀᴍᴇ ᴛᴏ sᴇᴀʀᴄʜ.")
+    thumb_name = None
     try:
-        results = YoutubeSearch(query, max_results=5).to_dict()
-        link = f"https://youtube.com{results[0]['url_suffix']}"
+        results = search_tracks(query.strip(), 5)
+        if not results:
+            raise ValueError("no results found")
+        link = results[0]["url"]
         title = results[0]["title"][:40]
-        thumbnail = results[0]["thumbnails"][0]
-        thumb_name = f"thumb{title}.jpg"
-        thumb = requests.get(thumbnail, allow_redirects=True)
-        open(thumb_name, "wb").write(thumb.content)
         duration = results[0]["duration"]
+        thumbnail = results[0]["thumbnail"]
+        if thumbnail:
+            try:
+                thumb_name = f"thumb{abs(hash(title))}.jpg"
+                thumb = requests.get(thumbnail, allow_redirects=True, timeout=15)
+                with open(thumb_name, "wb") as f:
+                    f.write(thumb.content)
+            except Exception as ex:
+                LOGGER.error(ex)
+                thumb_name = None
 
     except Exception as ex:
         LOGGER.error(ex)
@@ -62,14 +70,11 @@ async def song(_, message: Message):
 
     await m.edit_text("» ᴅᴏᴡɴʟᴏᴀᴅɪɴɢ sᴏɴɢ,\n\nᴘʟᴇᴀsᴇ ᴡᴀɪᴛ...")
     try:
-        with yt_dlp.YoutubeDL(ydl_opts) as ydl:
-            info_dict = ydl.extract_info(link, download=False)
-            audio_file = ydl.prepare_filename(info_dict)
-            ydl.process_info(info_dict)
+        audio_file = audio_dl(link, title)
         rep = f"☁️ **ᴛɪᴛʟᴇ :** [{title[:23]}]({link})\n⏱️ **ᴅᴜʀᴀᴛɪᴏɴ :** `{duration}`\n🥀 **ᴜᴘʟᴏᴀᴅᴇᴅ ʙʏ :** {BOT_MENTION}"
         secmul, dur, dur_arr = 1, 0, duration.split(":")
         for i in range(len(dur_arr) - 1, -1, -1):
-            dur += int(dur_arr[i]) * secmul
+            dur += int(dur_arr[i] or 0) * secmul
             secmul *= 60
         try:
             visit_butt = InlineKeyboardMarkup(
@@ -116,6 +121,7 @@ async def song(_, message: Message):
 
     try:
         os.remove(audio_file)
-        os.remove(thumb_name)
+        if thumb_name:
+            os.remove(thumb_name)
     except Exception as ex:
         LOGGER.error(ex)
